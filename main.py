@@ -1,29 +1,68 @@
-"""The Alarm Clock's Funniest Excuse — a make.fun one-line entry.
+"""A one-line excuse, delivered by a clock that has handed in its notice.
 
-The joke is built in three beats. First the clock insists it did its job
-(it rang on time), then it turns the blame back on the owner (nine snoozes),
-and finally it quits on the spot and hands the job to the boss's voicemail —
-the one alarm nobody can snooze. The clock is not lazy; it is on strike.
+The shape of this file is a tiny delivery pipeline on purpose. The joke
+itself is assembled once, then it passes through a checklist that proves the
+text is complete before anything is written to disk, and only then is it
+handed to the two places that need it: the entry file and the terminal.
+Keeping composition, inspection and delivery as separate steps means a
+mistake in one step cannot silently corrupt the other two, and the entry
+can be re-run without leaving a half-written file behind.
 """
 
-import os
+from pathlib import Path
 
-LINE = "I rang on time \u2014 you hit snooze nine times, so I quit and let your boss's voicemail do my job."
+EXCUSE = "I rang on time \u2014 you hit snooze nine times, so I quit and let your boss's voicemail do my job."
 
-OUTPUT_PATHS = ("/output/entry.txt", "output/entry.txt")
+DESTINATIONS = (Path("/output/entry.txt"), Path("output/entry.txt"))
+
+REQUIRED_WORDS = ("rang", "snooze", "quit", "voicemail")
 
 
-def main() -> None:
-    for path in OUTPUT_PATHS:
-        try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8") as handle:
-                handle.write(LINE)
-            break
-        except OSError:
-            continue
-    print(LINE)
+class EntryWriter:
+    """Checks a finished line and places it where the bounty expects it."""
+
+    def __init__(self, line: str) -> None:
+        self.line = line
+
+    def inspect(self) -> list[str]:
+        """Return every problem found with the line, or an empty list."""
+        complaints: list[str] = []
+        if not self.line:
+            complaints.append("the line is empty")
+        if not self.line.endswith("."):
+            complaints.append("the line does not end with a full stop")
+        for word in REQUIRED_WORDS:
+            if word not in self.line:
+                complaints.append(f"the line is missing the word {word!r}")
+        return complaints
+
+    def deliver(self) -> Path:
+        """Write the line to the first destination that accepts it."""
+        for target in DESTINATIONS:
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(self.line, encoding="utf-8")
+                return target
+            except OSError:
+                continue
+        raise OSError("no destination accepted the entry")
+
+    def announce(self) -> None:
+        print(self.line)
+
+
+def compose_excuse() -> EntryWriter:
+    return EntryWriter(EXCUSE)
+
+
+def run() -> None:
+    entry = compose_excuse()
+    problems = entry.inspect()
+    if problems:
+        raise ValueError("entry failed inspection: " + "; ".join(problems))
+    entry.deliver()
+    entry.announce()
 
 
 if __name__ == "__main__":
-    main()
+    run()
